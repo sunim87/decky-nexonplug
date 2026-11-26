@@ -4,10 +4,10 @@ set -euo pipefail
 cd -- "$(dirname -- "$0")"
 data="$PWD"
 
-steam="$HOME/.steam/steam"
+steam="${NEXONPLUG_STEAM_CLIENT:-$HOME/.steam/steam}"
 common="$steam/steamapps/common"
-proton="$common/Proton 10.0/proton"
-runtime="$common/SteamLinuxRuntime_sniper/_v2-entry-point"
+proton="${NEXONPLUG_INSTALL_PROTON:-$common/Proton 10.0/proton}"
+runtime="${NEXONPLUG_INSTALL_RUNTIME:-$common/SteamLinuxRuntime_sniper/_v2-entry-point}"
 export STEAM_COMPAT_CLIENT_INSTALL_PATH="$steam"
 export STEAM_COMPAT_DATA_PATH="$data/compatdata"
 mkdir -p -- "$STEAM_COMPAT_DATA_PATH"

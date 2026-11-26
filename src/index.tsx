@@ -10,7 +10,8 @@ type Progress = { percent: number; text: string };
 
 const prepare = callable<[string, boolean], {
   target: string; directory: string; wrapper: string; appId: number | null;
-}>("prepare");
+  protonTool: string | null;
+} | { error: string }>("prepare");
 const getInstallProgress = callable<[], Progress>("get_install_progress");
 const saveShortcut = callable<[string, number], void>("save_shortcut");
 const getShortcut = callable<[string], number | null>("get_shortcut");
@@ -61,7 +62,8 @@ async function install(report: (progress: Progress) => void) {
     polling = false;
     clearInterval(poll);
   }
-  const { target, directory, wrapper, appId: existing } = result;
+  if ("error" in result) throw new Error(result.error);
+  const { target, directory, wrapper, appId: existing, protonTool } = result;
   report({ percent: 85, text: "Steam 라이브러리에 NexonPlug 바로가기를 등록하는 중" });
   const apps = SteamClient.Apps;
   let appId = existing;
@@ -97,7 +99,7 @@ async function install(report: (progress: Progress) => void) {
   apps.SetShortcutName(appId, "NexonPlug");
   apps.SetShortcutExe(appId, `"${target}"`);
   apps.SetShortcutStartDir(appId, `"${directory}"`);
-  if (!details.strCompatToolName) apps.SpecifyCompatTool(appId, "proton_10");
+  if (!details.strCompatToolName && protonTool) apps.SpecifyCompatTool(appId, protonTool);
   const resolution = details.strResolutionOverride;
   if (!resolution || resolution === "Default" || resolution === "Native") {
     apps.SetAppResolutionOverride(appId, "1600x1000");
@@ -146,8 +148,9 @@ async function installWithProgress() {
     if (!closed) modal.Update(render(true));
     return message;
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    progress = { ...progress, text: message || "NexonPlug 설치 중 오류가 발생했습니다." };
+    const message = (error instanceof Error ? error.message : String(error)).trim();
+    const fallback = `${progress.text} 단계에서 오류가 발생했습니다. 잠시 뒤 다시 시도해 주세요.`;
+    progress = { ...progress, text: message || fallback };
     if (!closed) modal.Update(render(true, true));
     throw error;
   }

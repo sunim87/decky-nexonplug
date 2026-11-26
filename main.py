@@ -89,22 +89,58 @@ def save_shortcuts(entries):
     temp.replace(DATA / "shortcuts.json")
 
 
+def steam_tool_paths():
+    roots = [
+        HOME / ".steam/steam",
+        HOME / ".local/share/Steam",
+        HOME / ".steam/root",
+    ]
+    libraries = list(roots)
+    for root in roots:
+        config = root / "steamapps/libraryfolders.vdf"
+        if config.is_file():
+            contents = config.read_text(encoding="utf-8", errors="replace")
+            for path in re.findall(r'(?m)^\s*"path"\s*"((?:\\.|[^"\\])*)"', contents):
+                libraries.append(Path(re.sub(r'\\(["\\])', r'\1', path)))
+    common = [path / "steamapps/common" for path in dict.fromkeys(libraries)]
+    candidates = [
+        ("Proton 10.0", "proton_10", "SteamLinuxRuntime_sniper", "Steam Linux Runtime 3.0 (sniper)"),
+        ("Proton 11.0", "proton_11", "SteamLinuxRuntime_4", "Steam Linux Runtime 4.0"),
+    ]
+    missing = []
+    for name, tool, runtime_name, runtime_label in candidates:
+        proton = next((p / name / "proton" for p in common if (p / name / "proton").is_file()), None)
+        if proton:
+            runtime = next((p / runtime_name / "_v2-entry-point" for p in common
+                            if (p / runtime_name / "_v2-entry-point").is_file()), None)
+            if runtime:
+                client = next(root for root in roots if (root / "steamapps").is_dir())
+                return proton, runtime, client, tool
+            missing.append(f"{name}에 필요한 {runtime_label}")
+    if missing:
+        raise RuntimeError("Steam 라이브러리에서 " + " 또는 ".join(missing) + "을 설치해 주세요.")
+    raise RuntimeError("Steam 라이브러리의 도구에서 Proton 10.0 또는 Proton 11.0을 설치한 뒤 다시 시도하세요.")
+
+
 def prepare(account, report):
     account = steam_id(account)
     with installation_lock():
         report(5, "Proton과 Steam Linux Runtime을 확인하는 중")
-        proton = HOME / ".steam/steam/steamapps/common/Proton 10.0/proton"
-        if not proton.is_file():
-            raise RuntimeError("Steam 라이브러리에서 Proton 10.0을 내부 저장소에 설치해 주세요.")
-        runtime = proton.parent.parent / "SteamLinuxRuntime_sniper/_v2-entry-point"
-        if not runtime.is_file():
-            raise RuntimeError("Steam 라이브러리에서 Steam Linux Runtime 3.0 (sniper)을 내부 저장소에 설치해 주세요.")
         launcher = DATA / "launch.sh"
         launcher.write_bytes((PLUGIN / "launch.sh").read_bytes().replace(b"\r\n", b"\n"))
         launcher.chmod(0o755)
         installed = DATA / "compatdata/pfx/drive_c/Nexon/NexonPlug"
-        if not (installed / "NexonPlug.exe").is_file() or not (installed / "libcef.dll").is_file():
-            install_launcher(launcher, report)
+        already_installed = (installed / "NexonPlug.exe").is_file() and (installed / "libcef.dll").is_file()
+        try:
+            tools = steam_tool_paths()
+        except RuntimeError:
+            if not already_installed:
+                raise
+            tools = None
+        if not already_installed:
+            install_launcher(launcher, report, tools)
+            if not (installed / "NexonPlug.exe").is_file() or not (installed / "libcef.dll").is_file():
+                raise RuntimeError(f"NexonPlug 설치 파일을 확인할 수 없습니다. 설치 로그: {DATA / 'install.log'}")
         report(82, "설치된 NexonPlug 파일 확인 완료")
         target = installed / "NexonPlug.exe"
         return {
@@ -112,10 +148,11 @@ def prepare(account, report):
             "directory": str(installed),
             "wrapper": str(launcher),
             "appId": shortcuts().get(account),
+            "protonTool": tools[3] if tools else None,
         }
 
 
-def install_launcher(launcher, report):
+def install_launcher(launcher, report, tools):
     for program in ("gamescope", "xdotool", "xwininfo", "timeout"):
         if not shutil.which(program):
             raise RuntimeError(f"백그라운드 설치에 필요한 {program}을 찾을 수 없습니다.")
@@ -128,6 +165,9 @@ def install_launcher(launcher, report):
     report(38, "전용 Proton 환경을 준비하는 중")
     env = os.environ.copy()
     env["XDG_RUNTIME_DIR"] = f"/run/user/{os.getuid()}"
+    env["NEXONPLUG_INSTALL_PROTON"] = str(tools[0])
+    env["NEXONPLUG_INSTALL_RUNTIME"] = str(tools[1])
+    env["NEXONPLUG_STEAM_CLIENT"] = str(tools[2])
     if original := env.pop("LD_LIBRARY_PATH_ORIG", None):
         env["LD_LIBRARY_PATH"] = original
     else:
@@ -252,13 +292,17 @@ class Plugin:
 
     async def prepare(self, account, consent):
         if consent is not True:
-            raise ValueError("설치 약관 동의가 필요합니다.")
+            return {"error": "설치 약관 동의가 필요합니다."}
         async with self.operations:
             def report(percent, text):
                 self.install_progress = {"percent": percent, "text": text}
 
             self.install_progress = {"percent": 0, "text": ""}
-            return await asyncio.to_thread(prepare, account, report)
+            try:
+                return await asyncio.to_thread(prepare, account, report)
+            except Exception as error:
+                decky.logger.exception("NexonPlug installation failed")
+                return {"error": str(error) or type(error).__name__}
 
     async def get_install_progress(self):
         return self.install_progress
