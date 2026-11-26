@@ -1,0 +1,12 @@
+{
+  "name": "NexonPlug",
+  "author": "NexonPlug Decky contributors",
+  "flags": [],
+  "api_version": 1,
+  "publish": {
+    "tags": [
+      "launcher"
+    ],
+    "description": "Install NexonPlug and manage its Steam shortcut."
+  }
+}
