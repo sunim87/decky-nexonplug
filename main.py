@@ -103,23 +103,41 @@ def steam_tool_paths():
             for path in re.findall(r'(?m)^\s*"path"\s*"((?:\\.|[^"\\])*)"', contents):
                 libraries.append(Path(re.sub(r'\\(["\\])', r'\1', path)))
     common = [path / "steamapps/common" for path in dict.fromkeys(libraries)]
+    runtimes = {
+        "1391110": ("SteamLinuxRuntime_soldier", "Steam Linux Runtime 2.0 (soldier)"),
+        "1628350": ("SteamLinuxRuntime_sniper", "Steam Linux Runtime 3.0 (sniper)"),
+        "4183110": ("SteamLinuxRuntime_4", "Steam Linux Runtime 4.0"),
+    }
     candidates = [
-        ("Proton 10.0", "proton_10", "SteamLinuxRuntime_sniper", "Steam Linux Runtime 3.0 (sniper)"),
-        ("Proton 11.0", "proton_11", "SteamLinuxRuntime_4", "Steam Linux Runtime 4.0"),
+        ("Proton 10.0", "proton_10", "1628350"),
+        ("Proton 11.0", "proton_11", "4183110"),
+        ("Proton - Experimental", "proton_experimental", None),
     ]
     missing = []
-    for name, tool, runtime_name, runtime_label in candidates:
-        proton = next((p / name / "proton" for p in common if (p / name / "proton").is_file()), None)
-        if proton:
+    for name, tool, default_runtime in candidates:
+        for library in common:
+            proton = library / name / "proton"
+            if not proton.is_file():
+                continue
+            required_runtime = default_runtime
+            if required_runtime is None:
+                manifest = proton.with_name("toolmanifest.vdf")
+                contents = manifest.read_text(encoding="utf-8", errors="replace") if manifest.is_file() else ""
+                match = re.search(r'"require_tool_appid"\s*"(\d+)"', contents)
+                required_runtime = match[1] if match else None
+                if required_runtime not in runtimes:
+                    missing.append("Proton Experimental의 Steam Linux Runtime 정보를 확인할 수 없습니다. Steam에서 설치 파일을 확인해 주세요.")
+                    continue
+            runtime_name, runtime_label = runtimes[required_runtime]
             runtime = next((p / runtime_name / "_v2-entry-point" for p in common
                             if (p / runtime_name / "_v2-entry-point").is_file()), None)
             if runtime:
                 client = next(root for root in roots if (root / "steamapps").is_dir())
                 return proton, runtime, client, tool
-            missing.append(f"{name}에 필요한 {runtime_label}")
+            missing.append(f"{name}에 필요한 {runtime_label}을 Steam 라이브러리에서 설치해 주세요.")
     if missing:
-        raise RuntimeError("Steam 라이브러리에서 " + " 또는 ".join(missing) + "을 설치해 주세요.")
-    raise RuntimeError("Steam 라이브러리의 도구에서 Proton 10.0 또는 Proton 11.0을 설치한 뒤 다시 시도하세요.")
+        raise RuntimeError(" ".join(dict.fromkeys(missing)))
+    raise RuntimeError("Steam 라이브러리의 도구에서 Proton 10.0, Proton 11.0, Proton Experimental 중 하나를 설치한 뒤 다시 시도하세요.")
 
 
 def prepare(account, report):

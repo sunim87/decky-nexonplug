@@ -4,7 +4,7 @@ SteamOS 게이밍 모드에서 한국판 NexonPlug를 설치하고 비 Steam 게
 
 ## Steam Deck에서 사용하기
 
-1. Steam 라이브러리의 도구에서 **Proton 10.0 + Steam Linux Runtime 3.0 (sniper)** 또는 **Proton 11.0 + Steam Linux Runtime 4.0**을 설치합니다. 플러그인이 Steam 라이브러리 경로에서 설치된 도구를 찾습니다.
+1. Steam 라이브러리의 도구에서 **Proton 10.0**, **Proton 11.0**, **Proton Experimental** 중 하나와 해당 **Steam Linux Runtime**을 설치합니다. 플러그인이 내부 저장소와 추가 Steam 라이브러리에서 설치된 도구를 찾습니다. Experimental은 설치된 버전의 Runtime 요구사항을 따릅니다.
 2. Decky Loader 개발자 설정의 ZIP 설치 기능에서 `NexonPlug.zip`을 선택합니다.
 3. Decky 메뉴의 **NexonPlug 설치**를 누르고 넥슨 설치 약관에 동의합니다. 진행 창에서 다운로드, 넥슨 게임 매니저 및 런처 설치, Steam 바로가기 등록 상태를 확인할 수 있습니다.
 4. 이후 Steam 라이브러리의 **NexonPlug** 바로가기로 실행합니다. 세로 커버, 가로 커버, 히어로 배경, 투명 로고, 아이콘은 플러그인이 기본 PNG로 생성합니다.
