@@ -67,9 +67,11 @@ async function install(report: (progress: Progress) => void) {
   report({ percent: 85, text: "Steam 라이브러리에 NexonPlug 바로가기를 등록하는 중" });
   const apps = SteamClient.Apps;
   let appId = existing;
+  let created = false;
   if (!appId || !window.appStore.GetAppOverviewByAppID(appId)) {
     appId = await apps.AddShortcut("NexonPlug", target, directory, "");
     if (!Number.isInteger(appId) || appId === 0) throw new Error("Steam 바로가기를 만들 수 없습니다.");
+    created = true;
     try {
       await saveShortcut(account, appId);
     } catch (error) {
@@ -90,20 +92,35 @@ async function install(report: (progress: Progress) => void) {
   if (!details) throw new Error("Steam 바로가기 설정을 읽지 못했습니다. 잠시 뒤 설치를 다시 눌러 주세요.");
   const wrapperOption = `"${wrapper}" %command%`;
   const options = details.strShortcutLaunchOptions?.trim() || "";
-  if (!options.includes(`"${wrapper}"`)) {
-    const updated = options.includes("%command%")
+  const updated = options.includes(`"${wrapper}"`) && options.includes("%command%")
+    ? options
+    : options.includes(`"${wrapper}"`)
+      ? `${options} %command%`
+      : options.includes("%command%")
       ? options.replace("%command%", () => wrapperOption)
       : [wrapperOption, options].filter(Boolean).join(" ");
+  if (updated !== options) {
     apps.SetShortcutLaunchOptions(appId, updated);
   }
   apps.SetShortcutName(appId, "NexonPlug");
   apps.SetShortcutExe(appId, `"${target}"`);
   apps.SetShortcutStartDir(appId, `"${directory}"`);
-  if (!details.strCompatToolName && protonTool) apps.SpecifyCompatTool(appId, protonTool);
+  const currentTool = details.strCompatToolName;
+  const tool = created || !currentTool || /^(steam linux runtime|steamlinuxruntime)/i.test(currentTool)
+    ? protonTool : currentTool;
+  if (tool && tool !== currentTool) apps.SpecifyCompatTool(appId, tool);
   const resolution = details.strResolutionOverride;
   if (!resolution || resolution === "Default" || resolution === "Native") {
     apps.SetAppResolutionOverride(appId, "1600x1000");
     if (!details.bOverrideInternalResolution) apps.ToggleOverrideResolutionForInternalDisplay(appId);
+  }
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const saved = await shortcutDetails(appId);
+    if (saved?.strShortcutExe?.replace(/^"|"$/g, "") === target &&
+        saved.strShortcutLaunchOptions === updated &&
+        (!tool || saved.strCompatToolName === tool)) break;
+    if (attempt === 4) throw new Error("Steam이 NexonPlug 실행 경로나 호환 도구 설정을 저장하지 못했습니다.");
+    await new Promise(resolve => setTimeout(resolve, 200));
   }
   for (let type = 0; type < artworkSizes.length; type++) {
     report({ percent: 90 + type * 2, text: `Steam 바로가기 이미지 적용 중 (${type + 1}/5)` });

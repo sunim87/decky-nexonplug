@@ -86,12 +86,30 @@ if [[ "${1:-}" == "--install" ]]; then
 fi
 
 exec 9>> "$data/launch.lock"
-flock -n 9 || exit 1
+if ! flock -n 9; then
+    printf '[%s] NexonPlug is already running or installation is in progress.\n' "$(date -Is)" >> "$data/launch.log"
+    exit 1
+fi
+if [[ -f "$data/launch.log" ]] && (( $(wc -c < "$data/launch.log") > 262144 )); then
+    mv -f -- "$data/launch.log" "$data/launch.previous.log"
+fi
+exec >> "$data/launch.log" 2>&1
+printf '\n[%s] NexonPlug start\n' "$(date -Is)"
+trap 'rc=$?; printf "[%s] NexonPlug exit: %s\n" "$(date -Is)" "$rc"' EXIT
 launcher="$(find_launcher)"
-[[ -n "$launcher" ]] || exit 1
+if [[ -z "$launcher" ]]; then
+    echo 'NexonPlug.exe was not found in the managed Proton prefix.'
+    exit 1
+fi
 cd -- "$(dirname -- "$launcher")"
 if (( $# )); then
     # Steam supplies its selected Proton and runtime as the launch command.
+    for arg in "$@"; do
+        if [[ "${arg##*/}" == proton ]]; then
+            printf 'Steam Proton: %s\n' "$arg"
+            break
+        fi
+    done
     "$@" &
 else
     run_windows "$launcher" &
