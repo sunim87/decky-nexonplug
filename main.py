@@ -144,9 +144,7 @@ def prepare(account, report):
     account = steam_id(account)
     with installation_lock():
         report(5, "Proton과 Steam Linux Runtime을 확인하는 중")
-        launcher = DATA / "launch.sh"
-        launcher.write_bytes((PLUGIN / "launch.sh").read_bytes().replace(b"\r\n", b"\n"))
-        launcher.chmod(0o755)
+        launcher = install_launch_files()
         installed = DATA / "compatdata/pfx/drive_c/Nexon/NexonPlug"
         already_installed = (installed / "NexonPlug.exe").is_file() and (installed / "libcef.dll").is_file()
         try:
@@ -168,6 +166,18 @@ def prepare(account, report):
             "appId": shortcuts().get(account),
             "protonTool": tools[3] if tools else None,
         }
+
+
+def install_launch_files():
+    for source in [PLUGIN / "launch.sh", *(PLUGIN / "login").iterdir()]:
+        if source.suffix not in {".sh", ".py"}:
+            continue
+        target = DATA / source.name
+        temporary = target.with_suffix(".new")
+        temporary.write_bytes(source.read_bytes().replace(b"\r\n", b"\n"))
+        temporary.chmod(0o755)
+        temporary.replace(target)
+    return DATA / "launch.sh"
 
 
 def install_launcher(launcher, report, tools):

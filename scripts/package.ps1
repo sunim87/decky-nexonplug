@@ -18,6 +18,11 @@ try {
     foreach ($file in @('plugin.json', 'package.json', 'main.py', 'launch.sh', 'dist/index.js', 'dist/index.js.map')) {
         Copy-Item -LiteralPath (Join-Path $project $file) -Destination (Join-Path $plugin $file)
     }
+    $login = Join-Path $plugin 'login'
+    New-Item -ItemType Directory -Path $login | Out-Null
+    Get-ChildItem -LiteralPath (Join-Path $project 'login') -File |
+        Where-Object Extension -in '.py', '.sh' |
+        Copy-Item -Destination $login
     if ($Repository) {
         Set-Content -LiteralPath (Join-Path $plugin 'release-repository.txt') -Value $Repository -Encoding utf8NoBOM
     }

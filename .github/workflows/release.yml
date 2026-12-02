@@ -18,8 +18,9 @@ jobs:
           cache: npm
       - run: npm ci --ignore-scripts
       - run: npx --no-install tsc --noEmit
-      - run: python -m py_compile main.py
+      - run: python -m py_compile main.py login/*.py
       - run: bash -n launch.sh
+      - run: bash -n login/open-login-browser.sh
       - run: npm run build
       - name: Check release version
         run: |

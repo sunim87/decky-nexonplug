@@ -102,6 +102,27 @@ if [[ -z "$launcher" ]]; then
     exit 1
 fi
 cd -- "$(dirname -- "$launcher")"
+setup_login() {
+    command -v flatpak >/dev/null && flatpak info org.mozilla.firefox >/dev/null 2>&1 || return 0
+    [[ -n "${GAMESCOPE_WAYLAND_DISPLAY:-}" || "${XDG_CURRENT_DESKTOP:-}" == gamescope ]] || return 0
+    /usr/bin/python3 "$data/setup-login.py" || return 1
+
+    local selected_runtime="$runtime" selected_proton="$proton" arg
+    for arg in "$@"; do
+        case "${arg##*/}" in
+            _v2-entry-point) selected_runtime="$arg" ;;
+            proton) selected_proton="$arg" ;;
+        esac
+    done
+    local marker="$STEAM_COMPAT_DATA_PATH/.nexonplug-login-v1"
+    if [[ ! -f "$marker" ]]; then
+        "$selected_runtime" --verb=run -- "$selected_proton" runinprefix reg.exe add \
+            'HKCU\Software\Wine\WineBrowser' /v Browsers /t REG_SZ \
+            /d "$data/open-login-browser.sh,xdg-open" /f >/dev/null 2>&1 || return 1
+        touch -- "$marker"
+    fi
+}
+setup_login "$@" || echo 'NexonPlug could not initialize its Google login bridge.'
 if (( $# )); then
     # Steam supplies its selected Proton and runtime as the launch command.
     for arg in "$@"; do
